@@ -7,77 +7,98 @@
   body {
     background: transparent;
     overflow: hidden;
-    font-family: -apple-system, sans-serif;
     -webkit-app-region: drag;
   }
-  .eye {
-    width: 44px; height: 44px;
+  .avatar {
+    width: 22px; height: 22px;
     border-radius: 50%;
-    background: rgba(255,255,255,0.85);
-    backdrop-filter: blur(10px);
+    background: radial-gradient(circle at 35% 35%, rgba(120,130,200,0.9), rgba(60,70,140,0.6));
+    box-shadow: 0 1px 6px rgba(0,0,0,0.18), inset 0 1px 2px rgba(255,255,255,0.3);
     display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
     cursor: pointer;
     -webkit-app-region: no-drag;
-    transition: transform 0.2s;
-  }
-  .eye:hover { transform: scale(1.1); }
-  .eye .pupil {
-    width: 18px; height: 18px;
-    border-radius: 50%;
-    background: #1a1a2e;
+    transition: transform 0.2s, opacity 0.2s, box-shadow 0.2s;
+    opacity: 0.5;
     position: relative;
-    animation: pulse 2s ease-in-out infinite;
   }
-  .eye .pupil::after {
+  .avatar:hover {
+    opacity: 1;
+    transform: scale(1.2);
+    box-shadow: 0 2px 10px rgba(80,90,180,0.4), inset 0 1px 2px rgba(255,255,255,0.4);
+  }
+  .avatar.off { opacity: 0.25; background: radial-gradient(circle at 35% 35%, rgba(120,120,120,0.6), rgba(60,60,60,0.4)); }
+  .avatar .face {
+    width: 12px; height: 12px;
+    position: relative;
+  }
+  /* cat ears */
+  .avatar .face::before, .avatar .face::after {
     content: '';
     position: absolute;
-    top: 3px; left: 4px;
-    width: 6px; height: 6px;
+    top: -3px;
+    width: 0; height: 0;
+    border-left: 3px solid transparent;
+    border-right: 3px solid transparent;
+    border-bottom: 4px solid rgba(255,255,255,0.85);
+  }
+  .avatar .face::before { left: 0; }
+  .avatar .face::after { right: 0; }
+  /* eyes */
+  .avatar .face .eyes {
+    position: absolute;
+    top: 3px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 3px;
+  }
+  .avatar .face .eyes span {
+    width: 2px; height: 2px;
     border-radius: 50%;
-    background: rgba(255,255,255,0.9);
+    background: #fff;
+    animation: blink 4s ease-in-out infinite;
   }
-  @keyframes pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.15); }
+  @keyframes blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.1); }
   }
-  .eye.off .pupil { background: #999; animation: none; }
+  .avatar.off .face .eyes span { background: #666; animation: none; }
   .status {
     position: absolute;
-    top: 48px; left: 50%;
+    top: 26px; left: 50%;
     transform: translateX(-50%);
-    font-size: 10px;
+    font-size: 9px;
     color: #333;
-    background: rgba(255,255,255,0.9);
-    padding: 2px 6px;
-    border-radius: 4px;
+    background: rgba(255,255,255,0.92);
+    padding: 1px 5px;
+    border-radius: 3px;
     white-space: nowrap;
     opacity: 0;
     transition: opacity 0.2s;
     pointer-events: none;
   }
-  .eye:hover + .status, .status:hover { opacity: 1; }
+  .avatar:hover + .status { opacity: 1; }
 </style>
 </head>
 <body>
-  <div class="eye" id="eye" title="Toggle monitoring">
-    <div class="pupil"></div>
+  <div class="avatar" id="avatar" title="Toggle monitoring">
+    <div class="face">
+      <div class="eyes"><span></span><span></span></div>
+    </div>
   </div>
   <div class="status" id="status">Monitoring: ON</div>
   <script>
     const { ipcRenderer } = require('electron');
     let on = true;
-    const eye = document.getElementById('eye');
+    const avatar = document.getElementById('avatar');
     const status = document.getElementById('status');
-    eye.addEventListener('click', () => {
+    avatar.addEventListener('click', () => {
       on = !on;
-      eye.classList.toggle('off', !on);
+      avatar.classList.toggle('off', !on);
       status.textContent = 'Monitoring: ' + (on ? 'ON' : 'OFF');
       ipcRenderer.send('monitor-toggle', on);
     });
     ipcRenderer.on('monitor-status', (e, s) => {
       on = !!s;
-      eye.classList.toggle('off', !on);
+      avatar.classList.toggle('off', !on);
       status.textContent = 'Monitoring: ' + (on ? 'ON' : 'OFF');
     });
   </script>

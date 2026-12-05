@@ -89,10 +89,10 @@ function createWindow() {
 function createEyeWindow() {
   const { width: screenWidth } = screen.getPrimaryDisplay().workAreaSize;
   eyeWindow = new BrowserWindow({
-    width: 60,
-    height: 70,
-    x: Math.round(screenWidth / 2 - 30),
-    y: 8,
+    width: 24,
+    height: 24,
+    x: Math.round(screenWidth / 2 - 12),
+    y: 6,
     frame: false,
     transparent: true,
     alwaysOnTop: true,

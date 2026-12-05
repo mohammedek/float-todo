@@ -29,6 +29,9 @@
     "dmg": {
       "title": "Float Todo",
       "backgroundColor": "#12121a"
-    }
+    },
+    "asarUnpack": [
+      "monitor/**"
+    ]
   }
 }

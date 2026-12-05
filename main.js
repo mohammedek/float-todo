@@ -1,4 +1,3 @@
-console.log('MAIN PROCESS STARTED');
 const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, nativeImage, screen, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -7,6 +6,9 @@ const { exec } = require('child_process');
 let mainWindow;
 let overlayWindow;
 let tray;
+let eyeWindow;
+let monitorProcess = null;
+let monitorEnabled = true;
 
 // Window dimensions
 const EXPANDED_WIDTH = 340;
@@ -22,7 +24,6 @@ let cursorWatcher = null;
 let lastNotifiedIds = '';
 let fileWatcher = null;
 let isWritingTodos = false;
-let flashActive = false;
 
 const dataPath = path.join(app.getPath('userData'), 'todos.json');
 
@@ -84,6 +85,69 @@ function createWindow() {
   });
 }
 
+// Small "eye" widget at top center — indicates monitoring status
+function createEyeWindow() {
+  const { width: screenWidth } = screen.getPrimaryDisplay().workAreaSize;
+  eyeWindow = new BrowserWindow({
+    width: 60,
+    height: 70,
+    x: Math.round(screenWidth / 2 - 30),
+    y: 8,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    resizable: false,
+    focusable: false,
+    webPreferences: { nodeIntegration: true, contextIsolation: false }
+  });
+  eyeWindow.loadFile('eye.html');
+  eyeWindow.setIgnoreMouseEvents(false);
+}
+
+function startMonitor() {
+  if (monitorProcess) return;
+  const monitorDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'monitor')
+    : path.join(__dirname, 'monitor');
+  const scriptPath = path.join(monitorDir, 'monitor.py');
+  if (!fs.existsSync(scriptPath)) {
+    console.error('monitor.py not found');
+    return;
+  }
+  const env = { ...process.env };
+  if (!env.HERMES_PATH) {
+    const hermesBin = path.join(process.env.HOME, '.local', 'bin', 'hermes');
+    if (fs.existsSync(hermesBin)) env.HERMES_PATH = hermesBin;
+  }
+  if (!env.HERMES_TARGET) env.HERMES_TARGET = 'telegram:EK';
+  // load hermes env
+  const hermesEnvPath = path.join(process.env.HOME, '.hermes', '.env');
+  if (fs.existsSync(hermesEnvPath)) {
+    for (const line of fs.readFileSync(hermesEnvPath, 'utf8').split('\n')) {
+      if (line.includes('=') && !line.trim().startsWith('#')) {
+        const [k, v] = line.split('=');
+        env[k.trim()] = (v || '').trim();
+      }
+    }
+  }
+  monitorProcess = require('child_process').spawn('python3', [scriptPath], { env, detached: false });
+  monitorProcess.stdout.on('data', (d) => console.log('[monitor]', d.toString().trim()));
+  monitorProcess.stderr.on('data', (d) => console.error('[monitor]', d.toString().trim()));
+  monitorProcess.on('exit', (code) => { monitorProcess = null; });
+  monitorEnabled = true;
+  if (eyeWindow) eyeWindow.webContents.send('monitor-status', true);
+}
+
+function stopMonitor() {
+  if (monitorProcess) {
+    monitorProcess.kill();
+    monitorProcess = null;
+  }
+  monitorEnabled = false;
+  if (eyeWindow) eyeWindow.webContents.send('monitor-status', false);
+}
+
 // Full-screen, transparent, click-through window where the cats roam
 function createOverlayWindow() {
   const { x, y, width, height } = screen.getPrimaryDisplay().bounds;
@@ -115,12 +179,7 @@ function createOverlayWindow() {
   });
 
   overlayWindow.webContents.on('did-finish-load', () => {
-    console.log('[overlay] did-finish-load');
     overlayWindow.webContents.send('cats-sync', lastCats);
-  });
-
-  overlayWindow.webContents.on('console-message', (event, level, message) => {
-    console.log('[overlay]', message);
   });
 
   overlayWindow.loadFile('overlay.html');
@@ -221,12 +280,6 @@ function startCursorWatcher() {
       setOverlayInteractive(false);
       return;
     }
-    if (flashActive) {
-      // Keep interactive during flash; don't override
-      if (!overlayInteractive) setOverlayInteractive(true);
-      return;
-    }
-
     const point = screen.getCursorScreenPoint();
     const [winX, winY] = overlayWindow.getPosition();
 
@@ -266,7 +319,7 @@ function setAppVisible(visible) {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     // Cats keep wandering 24/7 while there are pending tasks, even when
     // the main window is hidden.
-    if (visible || lastCats.length > 0 || flashActive) {
+    if (visible || lastCats.length > 0) {
       overlayWindow.showInactive();
     } else {
       overlayWindow.hide();
@@ -306,38 +359,6 @@ ipcMain.on('cat-positions', (event, rects) => {
   catRects = Array.isArray(rects) ? rects : [];
 });
 
-// Cats: flash screen active/dismissed
-ipcMain.on('flash-active', (event, active) => {
-  flashActive = !!active;
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    if (active) {
-      overlayWindow.setFocusable(true);
-      overlayWindow.setIgnoreMouseEvents(false, { forward: true });
-      overlayWindow.showInactive();
-      // Focus after a short delay
-      setTimeout(() => {
-        if (overlayWindow && !overlayWindow.isDestroyed()) {
-          overlayWindow.focus();
-          overlayWindow.webContents.focus();
-        }
-      }, 150);
-    } else {
-      overlayWindow.setFocusable(false);
-      overlayWindow.setIgnoreMouseEvents(true, { forward: true });
-    }
-    overlayInteractive = active;
-  }
-});
-
-ipcMain.on('flash-dismissed', (event, reason) => {
-  flashActive = false;
-  console.log('Flash dismissed with reason:', reason);
-  // Could forward to Hermes as a log
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.setIgnoreMouseEvents(true, { forward: true });
-    overlayInteractive = false;
-  }
-});
 
 // Cats: a pet was double-clicked -> show the todo panel
 ipcMain.on('show-app', () => {
@@ -380,9 +401,17 @@ function createTray() {
   });
 }
 
+ipcMain.on('monitor-toggle', (event, enabled) => {
+  if (enabled) startMonitor(); else stopMonitor();
+});
+
+ipcMain.handle('monitor-status', () => monitorEnabled);
+
 app.whenReady().then(() => {
   createWindow();
   createOverlayWindow();
+  createEyeWindow();
+  startMonitor();
   createTray();
 
   // Global shortcut to toggle visibility

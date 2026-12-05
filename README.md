@@ -97,3 +97,28 @@ The MCP server is at `mcp-server.js`. To connect it to Claude Desktop, add this 
 ## License
 
 MIT
+
+
+## Monitoring Agent (Screen + Audio)
+
+Float Todo includes a 24/7 monitoring agent that watches your screen, detects
+meetings, captures system audio (without touching the mic), and produces daily
+notes plus morning/evening briefs sent to Telegram.
+
+- **Eye widget**: a small eye icon at the top center of the screen. Click it to
+  toggle monitoring on/off.
+- **Screenshots**: captured every 60s and analyzed with a vision model.
+- **Meeting audio**: when Zoom/Teams/Slack/Meet is detected, system audio is
+  captured via ScreenCaptureKit (no mic interference) and transcribed with Whisper.
+- **Daily notes**: `~/Library/Application Support/floating-todo/monitoring/notes/YYYY-MM-DD.md`
+- **Briefs**: morning (8am) and evening (6pm) summaries sent to Telegram.
+
+### Requirements
+- macOS 13+ (ScreenCaptureKit)
+- Python 3 with `openai`, `openai-whisper` (pip install)
+- `whisper` CLI on PATH
+- OpenRouter API key in `~/.hermes/.env` (OPENROUTER_API_KEY)
+- Hermes + Telegram configured (HERMES_PATH, HERMES_TARGET) for briefs
+
+### Config
+`~/.float-todo/monitor.json` — enable/disable, intervals, models, brief hours.

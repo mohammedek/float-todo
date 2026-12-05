@@ -541,7 +541,6 @@
 
 
     function createCat(task) {
-      console.log('createCat:', task.text);
       const data = CHARACTER_SVGS[Math.floor(Math.random() * CHARACTER_SVGS.length)];
       const el = document.createElement('div');
       el.className = 'cat bob';
@@ -661,7 +660,6 @@
     });
 
     ipcRenderer.on('cats-sync', (event, tasks) => {
-      console.log('overlay cats-sync received:', tasks.length, tasks.map(t => t.text));
       lastSyncedTasks = Array.isArray(tasks) ? tasks : [];
       const ids = new Set(lastSyncedTasks.map(t => t.id));
 

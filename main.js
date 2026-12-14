@@ -6,9 +6,6 @@ const { exec } = require('child_process');
 let mainWindow;
 let overlayWindow;
 let tray;
-let eyeWindow;
-let monitorProcess = null;
-let monitorEnabled = true;
 
 // Window dimensions
 const EXPANDED_WIDTH = 340;
@@ -83,69 +80,6 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     mainWindow.webContents.send('request-cats-sync');
   });
-}
-
-// Small "eye" widget at top center — indicates monitoring status
-function createEyeWindow() {
-  const { width: screenWidth } = screen.getPrimaryDisplay().workAreaSize;
-  eyeWindow = new BrowserWindow({
-    width: 24,
-    height: 24,
-    x: Math.round(screenWidth / 2 - 12),
-    y: 6,
-    frame: false,
-    transparent: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    resizable: false,
-    focusable: false,
-    webPreferences: { nodeIntegration: true, contextIsolation: false }
-  });
-  eyeWindow.loadFile('eye.html');
-  eyeWindow.setIgnoreMouseEvents(false);
-}
-
-function startMonitor() {
-  if (monitorProcess) return;
-  const monitorDir = app.isPackaged
-    ? path.join(process.resourcesPath, 'app.asar.unpacked', 'monitor')
-    : path.join(__dirname, 'monitor');
-  const scriptPath = path.join(monitorDir, 'monitor.py');
-  if (!fs.existsSync(scriptPath)) {
-    console.error('monitor.py not found');
-    return;
-  }
-  const env = { ...process.env };
-  if (!env.HERMES_PATH) {
-    const hermesBin = path.join(process.env.HOME, '.local', 'bin', 'hermes');
-    if (fs.existsSync(hermesBin)) env.HERMES_PATH = hermesBin;
-  }
-  if (!env.HERMES_TARGET) env.HERMES_TARGET = 'telegram:EK';
-  // load hermes env
-  const hermesEnvPath = path.join(process.env.HOME, '.hermes', '.env');
-  if (fs.existsSync(hermesEnvPath)) {
-    for (const line of fs.readFileSync(hermesEnvPath, 'utf8').split('\n')) {
-      if (line.includes('=') && !line.trim().startsWith('#')) {
-        const [k, v] = line.split('=');
-        env[k.trim()] = (v || '').trim();
-      }
-    }
-  }
-  monitorProcess = require('child_process').spawn('python3', [scriptPath], { env, detached: false });
-  monitorProcess.stdout.on('data', (d) => console.log('[monitor]', d.toString().trim()));
-  monitorProcess.stderr.on('data', (d) => console.error('[monitor]', d.toString().trim()));
-  monitorProcess.on('exit', (code) => { monitorProcess = null; });
-  monitorEnabled = true;
-  if (eyeWindow) eyeWindow.webContents.send('monitor-status', true);
-}
-
-function stopMonitor() {
-  if (monitorProcess) {
-    monitorProcess.kill();
-    monitorProcess = null;
-  }
-  monitorEnabled = false;
-  if (eyeWindow) eyeWindow.webContents.send('monitor-status', false);
 }
 
 // Full-screen, transparent, click-through window where the cats roam
@@ -401,17 +335,9 @@ function createTray() {
   });
 }
 
-ipcMain.on('monitor-toggle', (event, enabled) => {
-  if (enabled) startMonitor(); else stopMonitor();
-});
-
-ipcMain.handle('monitor-status', () => monitorEnabled);
-
 app.whenReady().then(() => {
   createWindow();
   createOverlayWindow();
-  createEyeWindow();
-  startMonitor();
   createTray();
 
   // Global shortcut to toggle visibility
